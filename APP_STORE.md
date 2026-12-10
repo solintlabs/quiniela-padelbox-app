@@ -1,8 +1,15 @@
 # Textos para App Store / Google Play (QuinielaBOX, dic 2026)
 
-Texto para pegar en App Store Connect y Google Play Console. Sustituye la ficha
-antigua de "Quiniela PADELBOX · Mundial 2026" (el Mundial ya terminó y la app es
-ahora pública y multi-quiniela).
+Texto para pegar en App Store Connect y Google Play Console.
+
+**Estado real de la ficha (comprobado 2026-12-10, versión 1.3.8 en tienda):**
+la app tiene dos idiomas en App Store Connect y los dos están desfasados.
+- **Inglés (el principal):** "QuinielaBOX+ es una app de quinielas deportivas privada…
+  torneo 2026… App exclusiva para miembros del club. Sin compras integradas".
+- **Español (México):** subtítulo "App Quiniela Mundial 2026" y descripción del Mundial
+  PADELBOX con "premios del bote común". Es la que ve cualquier iPhone en español.
+Pega el texto de abajo en los dos idiomas (o borra el inglés y deja el español como
+principal). La app está publicada en EE. UU. y Venezuela; no en España.
 
 Reglas de tienda que siguen vigentes:
 - Nada de premios en dinero, botes ni cuotas en la ficha ni en las capturas.
@@ -91,10 +98,12 @@ Sin SDK de anuncios ni de analítica en la app: el hueco de anuncios es autoprom
 `apple-review@solint.cloud` (entra con código OTP que llega a ese email).
 
 ### Disponibilidad y el botón "Subir a Pro"
-Mientras la compra integrada esté apagada (sin claves de RevenueCat), "Subir a Pro"
-abre el pago web de quinielabox.com. Apple solo permite enlazar a un pago externo
-en el **storefront de Estados Unidos**. Para publicar también en España hay que
-activar la compra integrada (RevenueCat) antes, o apagar `upgrade.enabled`.
+"Subir a Pro" abre el pago con tarjeta (Stripe) de quinielabox.com. Apple solo
+permite ese enlace en el **storefront de Estados Unidos**, y ahí no cobra comisión.
+En cualquier otro país (Venezuela incluida) el enlace está prohibido sin IAP.
+Recomendado: publicar solo en **Estados Unidos** (los venezolanos con Apple ID de
+EE. UU. siguen viéndola). Para volver a abrir otros países hay que activar antes la
+compra integrada (RevenueCat).
 
 ---
 
