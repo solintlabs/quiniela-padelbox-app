@@ -132,8 +132,11 @@ assets/
 
 **Reglas de tienda (NO romper):** el bote/inscripción de las quinielas SaaS
 NUNCA se muestra dentro de la app — solo el link a la página pública
-`/saas/[slug]/inscripcion`. "Subir a Pro" abre el checkout web y respeta el
-kill switch remoto (`upgrade.enabled`); sin IAP. Tras añadir rutas nuevas,
+`/saas/[slug]/inscripcion`. "Subir a Pro" usa la compra integrada (RevenueCat,
+`lib/iap.ts`) solo si hay claves en `extra.revenueCat` Y el backend dice
+`iap.enabled`; si no, abre el checkout web y respeta el kill switch remoto
+(`upgrade.enabled`). El link al pago web solo lo permite Apple en el storefront
+de EE. UU. La tarjeta PADELBOX del hub solo sale a quien pagó o es ADMIN. Tras añadir rutas nuevas,
 regenera los typed routes arrancando expo unos segundos antes del typecheck.
 
 ---

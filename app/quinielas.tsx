@@ -31,6 +31,10 @@ import { Button } from '@/components/Button';
 export default function QuinielasHub() {
   const [tenants, setTenants] = useState<SaasTenantSummary[] | null>(null);
   const [firstName, setFirstName] = useState<string | null>(null);
+  // La quiniela PADELBOX del Mundial es privada del club y ya terminó: solo
+  // la ve quien participó (pagó la inscripción o la administra), no cualquier
+  // usuario nuevo que llega desde la tienda.
+  const [showPadelbox, setShowPadelbox] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [joinOpen, setJoinOpen] = useState(false);
@@ -59,6 +63,7 @@ export default function QuinielasHub() {
       setTenants(data.tenants);
       const name = meRes?.me.name?.trim();
       setFirstName(name ? name.split(/\s+/)[0] : null);
+      setShowPadelbox(!!meRes && (meRes.me.hasPaid || meRes.me.role === 'ADMIN'));
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -148,19 +153,21 @@ export default function QuinielasHub() {
       <View style={{ height: spacing.xl }} />
 
       {/* PADELBOX: la quiniela original, en su sistema propio. */}
-      <Pressable
-        onPress={() => router.push('/(tabs)')}
-        style={({ pressed }) => [styles.card, pressed && styles.pressed]}
-      >
-        <View style={[styles.logoBox, { backgroundColor: colors.accent }]}>
-          <Text style={styles.logoLetter}>P</Text>
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.cardTitle}>PADELBOX</Text>
-          <Text style={styles.cardMeta}>Mundial 2026 · Quiniela del club</Text>
-        </View>
-        <Text style={styles.chevron}>›</Text>
-      </Pressable>
+      {showPadelbox && (
+        <Pressable
+          onPress={() => router.push('/(tabs)')}
+          style={({ pressed }) => [styles.card, pressed && styles.pressed]}
+        >
+          <View style={[styles.logoBox, { backgroundColor: colors.accent }]}>
+            <Text style={styles.logoLetter}>P</Text>
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.cardTitle}>PADELBOX</Text>
+            <Text style={styles.cardMeta}>Mundial 2026 · Quiniela del club</Text>
+          </View>
+          <Text style={styles.chevron}>›</Text>
+        </Pressable>
+      )}
 
       {loading ? (
         <SkeletonList count={2} />
