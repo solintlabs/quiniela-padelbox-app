@@ -90,6 +90,11 @@ export interface SaasTenantSummary {
 
 // ---- Payload de juego (una llamada = la pantalla entera) ----
 
+/** Qué se pronostica (backend 2026-12-20). Sin el campo = SCORE (server viejo). */
+export type SaasPickType = 'SCORE' | 'WINNER' | 'SURVIVOR';
+export type SaasPickSide = 'HOME' | 'AWAY' | 'DRAW';
+export type SaasSportId = 'soccer' | 'football' | 'basketball' | 'hockey' | 'baseball';
+
 export interface SaasFixtureVM {
   id: string;
   home: string;
@@ -103,6 +108,11 @@ export interface SaasFixtureVM {
   awayScore: number | null;
   myHome: number | null;
   myAway: number | null;
+  /** Pick'em / survivor (backend 2026-12-20). */
+  myPick?: SaasPickSide | null;
+  myConfidence?: number | null;
+  homeTeamId?: string;
+  awayTeamId?: string;
   points: number | null;
 }
 
@@ -112,6 +122,8 @@ export interface SaasRankingRow {
   displayName: string;
   points: number;
   exact: number;
+  /** Solo survivor: sigue vivo (null en los demás juegos). */
+  alive?: boolean | null;
   isMe: boolean;
   champion: { name: string; logoUrl: string | null; correct: boolean } | null;
 }
@@ -121,7 +133,7 @@ export interface SaasPaymentMethod {
   title: string;
   subtitle: string | null;
   icon: string | null;
-  fields: Array<{ label: string; value: string }>;
+  fields: { label: string; value: string }[];
 }
 
 export interface SaasPlayPayload {
@@ -165,12 +177,24 @@ export interface SaasPlayPayload {
       teamScore: number;
       drawBonus: number;
     };
+    /** Multideporte (backend 2026-12-20). */
+    sport?: SaasSportId;
+    pickType?: SaasPickType;
+    useConfidence?: boolean;
+    allowsDraw?: boolean;
+    roundSizes?: Record<string, number>;
+    survivor?: {
+      alive: boolean;
+      eliminatedIn: string | null;
+      survived: number;
+      usedTeams: { fixtureId: string; teamId: string }[];
+    } | null;
   } | null;
   fixtures?: SaasFixtureVM[];
   ranking?: SaasRankingRow[];
   champion?: {
     bonus: number;
-    teams: Array<{ id: string; name: string; logoUrl: string | null }>;
+    teams: { id: string; name: string; logoUrl: string | null }[];
     myTeamId: string | null;
     locked: boolean;
     winnerTeamId: string | null;
@@ -192,15 +216,17 @@ export interface SaasFixtureEntries {
     closed: boolean;
   };
   revealed: boolean;
-  entries: Array<{
+  entries: {
     id: string;
     membershipId: string;
     name: string;
-    homeScore: number;
-    awayScore: number;
+    homeScore: number | null;
+    awayScore: number | null;
+    /** Texto listo ("2–1", "Gana Bills · 5"); backend 2026-12-20. */
+    label?: string;
     points: number | null;
     isMe: boolean;
-  }>;
+  }[];
   trend: { home: number; draw: number; away: number } | null;
 }
 
@@ -213,15 +239,24 @@ export interface SaasPlayerProfile {
     isMe: boolean;
   };
   stats: { points: number; total: number; exact: number };
+  /** "Exactos" o "Aciertos" (backend 2026-12-20). */
+  statLabel?: string;
   hiddenCount: number;
-  predictions: Array<{
+  predictions: {
     id: string;
     home: string;
     away: string;
-    homeScore: number;
-    awayScore: number;
+    homeScore: number | null;
+    awayScore: number | null;
+    label?: string;
     points: number | null;
-  }>;
+  }[];
+}
+
+/** Liga para el alta de una quiniela. */
+export interface SaasLeague {
+  slug: string;
+  name: string;
 }
 
 // ---- Cliente ----
@@ -245,6 +280,31 @@ export const saasApi = {
     request<{ ok: true }>(`/api/saas/${slug}/entries`, {
       method: 'POST',
       body: JSON.stringify({ fixtureId, homeScore, awayScore }),
+    }),
+  /** Pick'em / survivor: quién gana (y la confianza, si la competición la usa). */
+  submitPick: (slug: string, fixtureId: string, pick: SaasPickSide, confidence?: number | null) =>
+    request<{ ok: true; swapped?: unknown; replaced?: string[] }>(`/api/saas/${slug}/entries`, {
+      method: 'POST',
+      body: JSON.stringify({ fixtureId, pick, ...(confidence !== undefined ? { confidence } : {}) }),
+    }),
+  leagues: (sport: SaasSportId, q = '') =>
+    request<{ leagues: SaasLeague[]; warning?: string }>(
+      `/api/saas/leagues?sport=${sport}&q=${encodeURIComponent(q)}`,
+    ),
+  createCompetition: (
+    slug: string,
+    body: {
+      name: string;
+      provider: 'ESPN' | 'MANUAL';
+      sport: SaasSportId;
+      espnSlug?: string;
+      pickType: SaasPickType;
+      useConfidence: boolean;
+    },
+  ) =>
+    request<{ ok: true }>(`/api/saas/${slug}/competitions`, {
+      method: 'POST',
+      body: JSON.stringify(body),
     }),
   setChampion: (slug: string, competitionId: string, teamId: string) =>
     request<{ ok: true }>(`/api/saas/${slug}/competitions/${competitionId}/champion`, {

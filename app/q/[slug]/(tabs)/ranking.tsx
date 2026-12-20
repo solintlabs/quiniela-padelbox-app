@@ -9,6 +9,7 @@ import { TabScreen, ui } from '@/components/tenantUi';
 /** Clasificación completa; cada fila abre el perfil del jugador. */
 export default function RankingTab() {
   const { data, slug, accent } = useTenant();
+  const pickType = data?.competition?.pickType ?? 'SCORE';
   const ranking = data?.ranking ?? [];
 
   return (
@@ -37,7 +38,15 @@ export default function RankingTab() {
                 {r.displayName}
                 {r.isMe ? ' (tú)' : ''}
               </Text>
-              <Text style={ui.cardMeta}>{r.exact} exactos</Text>
+              <Text style={ui.cardMeta}>
+                {r.alive === false
+                  ? 'eliminado'
+                  : pickType === 'SURVIVOR'
+                    ? 'vivo'
+                    : pickType === 'WINNER'
+                      ? `${r.exact} aciertos`
+                      : `${r.exact} exactos`}
+              </Text>
             </View>
             {r.champion?.logoUrl ? (
               <Image

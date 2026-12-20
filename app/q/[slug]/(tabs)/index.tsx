@@ -73,7 +73,15 @@ function Inicio({ data }: { data: SaasPlayPayload }) {
           <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: spacing.md }}>
             <Text style={[ui.bigNumber, { color: accent }]}>{me.position}º</Text>
             <Text style={[s.points, { color: colors.ink }]}>{me.points} pts</Text>
-            <Text style={ui.cardMeta}>{me.exact} exactos</Text>
+            <Text style={ui.cardMeta}>
+              {me.alive === false
+                ? 'eliminado'
+                : data?.competition?.pickType === 'SURVIVOR'
+                  ? 'sigues vivo'
+                  : data?.competition?.pickType === 'WINNER'
+                    ? `${me.exact} aciertos`
+                    : `${me.exact} exactos`}
+            </Text>
           </View>
         </View>
       )}
@@ -113,7 +121,15 @@ function Inicio({ data }: { data: SaasPlayPayload }) {
                 </Text>
               </View>
               <Text style={s.nextVs}>
-                {f.myHome !== null ? `${f.myHome}–${f.myAway}` : 'vs'}
+                {f.myHome !== null
+                  ? `${f.myHome}–${f.myAway}`
+                  : f.myPick === 'HOME'
+                    ? '◀ tu pick'
+                    : f.myPick === 'AWAY'
+                      ? 'tu pick ▶'
+                      : f.myPick === 'DRAW'
+                        ? 'empate'
+                        : 'vs'}
               </Text>
               <View style={[s.nextTeam, { justifyContent: 'flex-end' }]}>
                 <Text style={[s.nextName, { textAlign: 'right' }]} numberOfLines={1}>

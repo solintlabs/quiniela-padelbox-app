@@ -18,6 +18,13 @@ import { FALLBACK_SITE, saasApi } from '@/lib/saas-api';
 import { pickLogoDataUrl } from '@/lib/logo-picker';
 import { ClaimFailed, PurchaseCancelled, buyForTenant } from '@/lib/iap';
 import { Button } from '@/components/Button';
+import {
+  CompetitionPicker,
+  INITIAL_CHOICE,
+  choiceIsReady,
+  choiceToBody,
+  type CompetitionChoice,
+} from '@/components/CompetitionPicker';
 
 /**
  * Alta de una quiniela desde el teléfono. Crear es GRATIS (plan FREE). La
@@ -37,6 +44,7 @@ export default function CrearQuiniela() {
   const [logo, setLogo] = useState<string | null>(null);
   const [description, setDescription] = useState('');
   const [saving, setSaving] = useState(false);
+  const [choice, setChoice] = useState<CompetitionChoice>(INITIAL_CHOICE);
 
   async function chooseLogo() {
     try {
@@ -62,6 +70,17 @@ export default function CrearQuiniela() {
         description.trim() || undefined,
       );
       const url = `${FALLBACK_SITE}/saas/${res.tenant.slug}`;
+
+      // La competición se crea aquí mismo. Si falla, la quiniela ya existe:
+      // se avisa y se puede añadir luego desde el panel.
+      let competitionError: string | null = null;
+      if (choiceIsReady(choice)) {
+        try {
+          await saasApi.createCompetition(res.tenant.slug, choiceToBody(choice));
+        } catch (e) {
+          competitionError = e instanceof Error ? e.message : 'No se pudo crear la competición.';
+        }
+      }
 
       // Venía de Planes con un plan elegido: hoja de pago nativa ahora mismo.
       let upgraded = false;
@@ -90,7 +109,11 @@ Puedes pasarla a Pro cuando quieras desde Planes.`,
 
       Alert.alert(
         upgraded ? '¡Quiniela creada y ya en Pro!' : '¡Quiniela creada!',
-        'Invita a tu gente y añade la competición desde el panel.',
+        competitionError
+          ? `Pero la competición no se pudo crear (${competitionError}). Añádela desde el panel.`
+          : choiceIsReady(choice)
+            ? 'Ya tiene sus partidos. Invita a tu gente para que empiecen a jugar.'
+            : 'Invita a tu gente y añade la competición desde el panel.',
         [
           {
             text: 'Invitar ahora',
@@ -192,14 +215,17 @@ Puedes pasarla a Pro cuando quieras desde Planes.`,
           style={[styles.input, { height: 72, paddingTop: spacing.md, textAlignVertical: 'top' }]}
         />
 
+        <CompetitionPicker value={choice} onChange={setChoice} accent={accent} />
+
         <View style={{ height: spacing.xl }} />
         <Button
           title={saving ? 'Creando…' : plan ? 'Crear y pasar a Pro' : 'Crear mi quiniela'}
           onPress={create}
           loading={saving}
+          disabled={!choiceIsReady(choice) || name.trim().length < 2}
         />
         <Text style={styles.fine}>
-          Podrás añadir la competición, los partidos y gestionar jugadores desde el panel web.
+          Los partidos y resultados se cargan solos. Jugadores y ajustes, desde el panel.
         </Text>
       </ScrollView>
     </KeyboardAvoidingView>
