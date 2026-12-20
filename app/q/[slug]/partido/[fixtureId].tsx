@@ -120,7 +120,7 @@ export default function SaasFixtureDetail() {
                   {e.isMe ? ' (tú)' : ''}
                 </Text>
                 <Text style={styles.entryScore}>
-                  {e.homeScore}–{e.awayScore}
+                  {e.label ?? `${e.homeScore ?? '–'}–${e.awayScore ?? '–'}`}
                 </Text>
                 <Text
                   style={[

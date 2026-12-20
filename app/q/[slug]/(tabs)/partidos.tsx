@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { SaasAdSlot } from '@/components/SaasAdSlot';
 import { colors, fontFamily, fontSize, radius, spacing } from '@/lib/theme';
-import { saasApi, type SaasFixtureVM } from '@/lib/saas-api';
+import { saasApi, type SaasFixtureVM, type SaasPickSide, type SaasPlayPayload } from '@/lib/saas-api';
 import { useTenant } from '@/components/TenantProvider';
 import { TabScreen, TeamCell, Stepper, ui } from '@/components/tenantUi';
 
@@ -18,6 +18,8 @@ export default function PartidosTab() {
   const { data, slug, accent, reload } = useTenant();
   const [filter, setFilter] = useState<Filter>('porjugar');
   const fixtures = data?.fixtures ?? [];
+  const game = data?.competition ?? null;
+  const pickType = game?.pickType ?? 'SCORE';
 
   const upcoming = fixtures.filter((f) => !f.closed);
   // Resultados: los más recientes primero.
@@ -55,6 +57,21 @@ export default function PartidosTab() {
         ))}
       </View>
 
+      {game?.survivor && (
+        <View
+          style={[
+            ui.card,
+            { borderColor: (game.survivor.alive ? accent : colors.danger) + '70' },
+          ]}
+        >
+          <Text style={[ui.cardMeta, { color: colors.ink }]}>
+            {game.survivor.alive
+              ? `Sigues vivo · ${game.survivor.survived} jornada${game.survivor.survived === 1 ? '' : 's'} superada${game.survivor.survived === 1 ? '' : 's'}. Un equipo por jornada, sin repetir.`
+              : `Eliminado en ${game.survivor.eliminatedIn ?? 'una jornada anterior'}. Sigue la clasificación hasta el final.`}
+          </Text>
+        </View>
+      )}
+
       {shown.length === 0 ? (
         <View style={ui.card}>
           <Text style={ui.cardMeta}>
@@ -67,7 +84,18 @@ export default function PartidosTab() {
         groups.map((g, gi) => (
           <View key={`${g.round ?? 'sin-ronda'}-${gi}`}>
             {g.round && <Text style={s.roundHeader}>{g.round}</Text>}
-            {g.items.map((f) => (
+            {g.items.map((f) =>
+              pickType !== 'SCORE' && game ? (
+                <PickRow
+                  key={`${f.id}:${f.myPick ?? 'x'}-${f.myConfidence ?? 'x'}`}
+                  fixture={f}
+                  accent={accent}
+                  slug={slug}
+                  canPredict={data?.canPredict ?? false}
+                  game={game}
+                  onSaved={reload}
+                />
+              ) : (
               <FixtureRow
                 // El marcador guardado forma parte de la key: si cambia en el
                 // servidor la fila se remonta con la verdad nueva.
@@ -78,7 +106,8 @@ export default function PartidosTab() {
                 canPredict={data?.canPredict ?? false}
                 onSaved={reload}
               />
-            ))}
+              ),
+            )}
           </View>
         ))
       )}
@@ -87,6 +116,159 @@ export default function PartidosTab() {
           no estorba lo que la persona vino a hacer y aun así se ve. */}
       {data?.tenant.plan === 'FREE' && <SaasAdSlot />}
     </TabScreen>
+  );
+}
+
+type Game = NonNullable<SaasPlayPayload['competition']>;
+
+function useWhen(kickoff: string) {
+  return useMemo(
+    () =>
+      new Intl.DateTimeFormat('es-ES', {
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+      }).format(new Date(kickoff)),
+    [kickoff],
+  );
+}
+
+/**
+ * Pick'em / survivor: se toca el equipo que gana y se guarda al momento. Con
+ * confianza, además se elige cuánto vale (1..N de la jornada).
+ */
+function PickRow({
+  fixture: f,
+  accent,
+  slug,
+  canPredict,
+  game,
+  onSaved,
+}: {
+  fixture: SaasFixtureVM;
+  accent: string;
+  slug: string;
+  canPredict: boolean;
+  game: Game;
+  onSaved: () => void;
+}) {
+  const [pick, setPick] = useState<SaasPickSide | null>(f.myPick ?? null);
+  const [confidence, setConfidence] = useState<number | null>(f.myConfidence ?? null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const when = useWhen(f.kickoff);
+
+  const isSurvivor = game.pickType === 'SURVIVOR';
+  const survivor = game.survivor ?? null;
+  const editable = !f.closed && canPredict && (!isSurvivor || !!survivor?.alive);
+  const roundSize = game.roundSizes?.[f.round?.trim() || 'Sin jornada'] ?? 0;
+  const usedElsewhere = (teamId: string | undefined) =>
+    !!teamId && !!survivor?.usedTeams.some((u) => u.teamId === teamId && u.fixtureId !== f.id);
+
+  async function save(next: SaasPickSide, nextConfidence: number | null) {
+    setSaving(true);
+    setError(null);
+    try {
+      await saasApi.submitPick(slug, f.id, next, game.useConfidence ? nextConfidence : undefined);
+      setPick(next);
+      setConfidence(nextConfidence);
+      onSaved();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'No se pudo guardar');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const sides: { side: SaasPickSide; label: string; logo: string | null; teamId?: string }[] = [
+    { side: 'HOME', label: f.home, logo: f.homeLogo, teamId: f.homeTeamId },
+    ...(game.allowsDraw !== false && !isSurvivor
+      ? [{ side: 'DRAW' as const, label: 'Empate', logo: null }]
+      : []),
+    { side: 'AWAY', label: f.away, logo: f.awayLogo, teamId: f.awayTeamId },
+  ];
+
+  return (
+    <Pressable
+      onPress={() =>
+        router.push({ pathname: '/q/[slug]/partido/[fixtureId]', params: { slug, fixtureId: f.id } })
+      }
+      style={[ui.card, editable && pick !== null && { borderColor: accent + '70', backgroundColor: accent + '12' }]}
+    >
+      <View style={s.top}>
+        <Text style={ui.cardMeta}>
+          {f.round ? `${f.round} · ` : ''}
+          {when}
+        </Text>
+        {f.points !== null && <Text style={[s.pointsBadge, { color: accent }]}>+{f.points}</Text>}
+        {f.homeScore !== null && f.awayScore !== null && f.points === null && (
+          <Text style={ui.cardMeta}>
+            {f.homeScore}–{f.awayScore}
+          </Text>
+        )}
+      </View>
+
+      <View style={s.pickRow}>
+        {sides.map((o) => {
+          const chosen = pick === o.side;
+          const used = isSurvivor && usedElsewhere(o.teamId);
+          return (
+            <Pressable
+              key={o.side}
+              disabled={!editable || saving || used}
+              onPress={() => save(o.side, confidence)}
+              style={[
+                s.pickBtn,
+                chosen && { borderColor: accent, backgroundColor: accent + '22' },
+                (used || (!editable && !chosen)) && { opacity: 0.45 },
+              ]}
+            >
+              {o.side === 'DRAW' ? (
+                <Text style={[s.pickText, chosen && { color: accent }]}>Empate</Text>
+              ) : (
+                <TeamCell name={o.label} logo={o.logo} />
+              )}
+            </Pressable>
+          );
+        })}
+      </View>
+
+      {game.useConfidence && editable && pick !== null && roundSize > 1 && (
+        <View style={{ marginTop: spacing.sm }}>
+          <Text style={ui.cardMeta}>Confianza (más alto = más seguro)</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.confRow}>
+            {Array.from({ length: roundSize }, (_, i) => roundSize - i).map((n) => (
+              <Pressable
+                key={n}
+                disabled={saving}
+                onPress={() => save(pick, n)}
+                style={[s.confChip, confidence === n && { backgroundColor: accent, borderColor: accent }]}
+              >
+                <Text style={[s.confText, confidence === n && { color: colors.accentFg }]}>{n}</Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        </View>
+      )}
+
+      <View style={[s.statusRow, { marginTop: spacing.sm }]}>
+        {saving && <ActivityIndicator size="small" color={colors.muted} />}
+        {!saving && editable && pick !== null && <Text style={s.statusSaved}>✓ Guardado</Text>}
+        {!saving && editable && pick === null && (
+          <Text style={s.statusMuted}>{isSurvivor ? 'Toca un equipo para elegirlo' : 'Toca quién gana'}</Text>
+        )}
+        {!editable && game.useConfidence && confidence !== null && (
+          <Text style={s.statusMuted}>Confianza {confidence}</Text>
+        )}
+        {!!error && (
+          <Text style={s.statusError} numberOfLines={2}>
+            {error}
+          </Text>
+        )}
+      </View>
+    </Pressable>
   );
 }
 
@@ -246,6 +428,30 @@ const s = StyleSheet.create({
     marginBottom: spacing.sm,
   },
   pointsBadge: { fontFamily: fontFamily.bold, fontSize: fontSize.sm },
+  pickRow: { flexDirection: 'row', gap: spacing.sm },
+  pickBtn: {
+    flex: 1,
+    minHeight: 48,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.sm,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  pickText: { fontFamily: fontFamily.semibold, fontSize: fontSize.sm, color: colors.ink },
+  confRow: { gap: spacing.xs, paddingVertical: spacing.xs },
+  confChip: {
+    minWidth: 34,
+    height: 34,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  confText: { fontFamily: fontFamily.semibold, fontSize: fontSize.sm, color: colors.ink },
   teams: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   score: {
     fontFamily: fontFamily.display,

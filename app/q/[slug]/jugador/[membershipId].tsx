@@ -65,7 +65,7 @@ export default function SaasPlayerScreen() {
 
       <View style={styles.statsRow}>
         <StatBox label="Puntos" value={String(data.stats.points)} highlight />
-        <StatBox label="Exactos" value={String(data.stats.exact)} />
+        <StatBox label={data.statLabel ?? 'Exactos'} value={String(data.stats.exact)} />
         <StatBox label="Pronósticos" value={String(data.stats.total)} />
       </View>
 
@@ -77,7 +77,7 @@ export default function SaasPlayerScreen() {
               {p.home} — {p.away}
             </Text>
             <Text style={styles.predScore}>
-              {p.homeScore}–{p.awayScore}
+              {p.label ?? `${p.homeScore ?? '–'}–${p.awayScore ?? '–'}`}
             </Text>
             <Text
               style={[
